@@ -7,6 +7,8 @@ import 's7_detalles.dart';
 import 's8_actualizar.dart';
 import 's10_perfil.dart';
 
+// mi primeros cambios
+
 class NotificacionesScreen extends StatefulWidget {
   const NotificacionesScreen({super.key});
 

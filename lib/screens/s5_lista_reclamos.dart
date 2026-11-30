@@ -30,7 +30,7 @@ class _ListaReclamosScreenState extends State<ListaReclamosScreen> {
   static const Color grisTexto = Color(0xFF575A61);
   static const Color colorIcono = Color(0xFF0B1A3A);
 
-  // Categoría seleccionada arriba (chips)
+  // Categoría seleccionada arriba (chips
   String categoriaElegida = 'Todos';
 
   final List<String> categorias = [

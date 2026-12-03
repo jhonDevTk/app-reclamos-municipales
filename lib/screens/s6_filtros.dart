@@ -9,6 +9,10 @@ import 's9_notificaciones.dart';
 import 's10_perfil.dart';
 
 // PANTALLA 6: Filtrar por categoría
+// Al pulsar "APLICAR FILTROS" devuelve un Map a la ventana 5 con:
+//   categorias: lista de claves activas (alumbrado, limpieza, seguridad, parques, vias)
+//   estados: lista de estados marcados
+// La ventana 5 aplica esos filtros sobre los datos de Supabase.
 class FiltrosScreen extends StatefulWidget {
   const FiltrosScreen({super.key});
 
@@ -40,7 +44,10 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
     'En espera': const Color(0xFF7D909E),
   };
   final List<String> estadosMarcados = [
-    'Registrado', 'En Proceso', 'Solucionado', 'En espera',
+    'Registrado',
+    'En Proceso',
+    'Solucionado',
+    'En espera',
   ];
 
   void _irAVentana(String ruta) {
@@ -75,6 +82,25 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
       context,
       MaterialPageRoute(builder: (_) => destino),
     );
+  }
+
+  /// Construye el resultado de filtros y vuelve a la lista
+  void _aplicarFiltros() {
+    final categorias = <String>[];
+
+    if (alumbrado) categorias.add('alumbrado');
+    if (limpieza) categorias.add('limpieza');
+    if (seguridad) categorias.add('seguridad');
+    // Parques / Vías: "Activo" o "Todos" = incluir; "Inactivo" = no incluir
+    if (parques == 'Activo' || parques == 'Todos') categorias.add('parques');
+    if (vias == 'Activo' || vias == 'Todos') categorias.add('vias');
+
+    final resultado = <String, dynamic>{
+      'categorias': categorias,
+      'estados': List<String>.from(estadosMarcados),
+    };
+
+    Navigator.pop(context, resultado);
   }
 
   // ---------- Piezas pequeñas ----------
@@ -303,13 +329,46 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
                   shape: const StadiumBorder(),
                   textStyle: const TextStyle(fontSize: 17, letterSpacing: 0.3),
                 ),
-                onPressed: () => Navigator.pop(context), // Vuelve a la lista anterior
+                onPressed: _aplicarFiltros,
                 child: const Text('APLICAR FILTROS'),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  void _irMenuInferior(int index) {
+    // 0 Inicio, 1 Trámites, 2 Reclamos, 3 Notificaciones, 4 Perfil
+    if (index == 2) {
+      // Reclamos / lista
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const ListaReclamosScreen()),
+      );
+      return;
+    }
+    Widget destino;
+    switch (index) {
+      case 0:
+        destino = const ListaReclamosScreen();
+        break;
+      case 1:
+        destino = const NuevoReclamoScreen();
+        break;
+      case 3:
+        destino = const NotificacionesScreen();
+        break;
+      case 4:
+        destino = const PerfilScreen();
+        break;
+      default:
+        return;
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => destino),
     );
   }
 
@@ -337,33 +396,36 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
         children: [
           for (var i = 0; i < items.length; i++)
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    items[i][1] as IconData,
-                    size: 27,
-                    color: i == seleccionado ? const Color(0xFF0F3461) : const Color(0xFF46515C),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    items[i][0] as String,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: i == seleccionado ? FontWeight.bold : FontWeight.normal,
-                      color: i == seleccionado ? const Color(0xFF0F3461) : const Color(0xFF37424D),
+              child: InkWell(
+                onTap: () => _irMenuInferior(i),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      items[i][1] as IconData,
+                      size: 27,
+                      color: i == seleccionado ? const Color(0xFF0F3461) : const Color(0xFF46515C),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Container(
-                    width: 5,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: i == seleccionado ? const Color(0xFF0F3461) : Colors.transparent,
-                      shape: BoxShape.circle,
+                    const SizedBox(height: 3),
+                    Text(
+                      items[i][0] as String,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: i == seleccionado ? FontWeight.bold : FontWeight.normal,
+                        color: i == seleccionado ? const Color(0xFF0F3461) : const Color(0xFF37424D),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: i == seleccionado ? const Color(0xFF0F3461) : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -381,7 +443,7 @@ class _FiltrosScreenState extends State<FiltrosScreen> {
         title: const Text('Municipalidad - Filtros', style: TextStyle(color: Colors.white)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context), // Vuelve al menú anterior
+          onPressed: () => Navigator.pop(context), // Vuelve sin aplicar
         ),
         actions: [
           PopupMenuButton<String>(

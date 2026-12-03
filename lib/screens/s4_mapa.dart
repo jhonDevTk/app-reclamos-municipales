@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import 's3_nuevo_reclamo.dart';
 import 's5_lista_reclamos.dart';
@@ -16,29 +18,20 @@ class MapaScreen extends StatefulWidget {
 }
 
 class _MapaScreenState extends State<MapaScreen> {
-  String _ubicacion = 'Plaza de Armas, Lima';
+  final Color _azul = const Color(0xFF123D69);
+  final MapController _mapController = MapController();
 
-  final List<String> _ubicaciones = [
-    'Plaza de Armas, Lima',
-    'Parque Kennedy, Miraflores',
-    'Municipalidad de Surco',
-    'Parque Central de Barranco',
-  ];
+  // Coordenada inicial: San Juan de Lurigancho, Lima
+  LatLng _puntoSeleccionado = const LatLng(-11.9885, -77.0050);
+  final TextEditingController _referenciaController = TextEditingController(
+    text: 'Av. Próceres de la Independencia, SJL',
+  );
 
-  // Posición del marcador según la ubicación seleccionada
-  Alignment get _posicionMarcador {
-    switch (_ubicaciones.indexOf(_ubicacion)) {
-      case 0:
-        return const Alignment(-0.55, -0.50);
-      case 1:
-        return const Alignment(0.55, -0.50);
-      case 2:
-        return const Alignment(-0.55, 0.45);
-      case 3:
-        return const Alignment(0.55, 0.45);
-      default:
-        return Alignment.center;
-    }
+  @override
+  void dispose() {
+    _referenciaController.dispose();
+    _mapController.dispose();
+    super.dispose();
   }
 
   void _irAVentana(String ruta) {
@@ -68,11 +61,20 @@ class _MapaScreenState extends State<MapaScreen> {
       default:
         return;
     }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => destino));
+  }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => destino),
-    );
+  void _confirmarUbicacion() {
+    final ref = _referenciaController.text.trim();
+    final textoFinal = ref.isNotEmpty
+        ? ref
+        : 'Lat: ${_puntoSeleccionado.latitude.toStringAsFixed(5)}, Lng: ${_puntoSeleccionado.longitude.toStringAsFixed(5)}';
+
+    Navigator.pop(context, {
+      'direccion': textoFinal,
+      'latitud': _puntoSeleccionado.latitude,
+      'longitud': _puntoSeleccionado.longitude,
+    });
   }
 
   @override
@@ -80,10 +82,12 @@ class _MapaScreenState extends State<MapaScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF0F8FA),
       appBar: AppBar(
-        title: const Text('Seleccionar ubicación', style: TextStyle(color: Colors.white)),
-        backgroundColor: const Color(0xFF123D69),
+        title: const Text(
+          'Seleccionar ubicación',
+          style: TextStyle(color: Colors.white),
+        ),
+        backgroundColor: _azul,
         foregroundColor: Colors.white,
-        // Botón de retroceso para volver al menú o pantalla anterior
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -105,193 +109,151 @@ class _MapaScreenState extends State<MapaScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ubica el lugar del reclamo',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF123D69),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            const Text(
-              'Selecciona una ubicación de referencia en el mapa.',
-              style: TextStyle(color: Colors.black54),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Mapa referencial
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.green.shade100,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade400),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Toca en el mapa para marcar el punto exacto',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: _azul,
+                  ),
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
+                const SizedBox(height: 4),
+                Text(
+                  'Coordenadas: ${_puntoSeleccionado.latitude.toStringAsFixed(5)}, ${_puntoSeleccionado.longitude.toStringAsFixed(5)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _puntoSeleccionado,
+                    initialZoom: 15.5,
+                    onTap: (tapPosition, point) {
+                      setState(() {
+                        _puntoSeleccionado = point;
+                        _referenciaController.text =
+                            'Punto en mapa (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)})';
+                      });
+                    },
+                  ),
                   children: [
-                    Positioned(
-                      left: 45,
-                      right: 45,
-                      top: 80,
-                      child: Container(
-                        height: 18,
-                        color: Colors.white,
-                      ),
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.certus.reclamos_municipales',
                     ),
-
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 180,
-                      child: Container(
-                        height: 18,
-                        color: Colors.white,
-                      ),
-                    ),
-
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      left: 100,
-                      child: Container(
-                        width: 18,
-                        color: Colors.white,
-                      ),
-                    ),
-
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      right: 90,
-                      child: Container(
-                        width: 18,
-                        color: Colors.white,
-                      ),
-                    ),
-
-                    // Marcador animado
-                    AnimatedAlign(
-                      alignment: _posicionMarcador,
-                      duration: const Duration(milliseconds: 350),
-                      curve: Curves.easeInOut,
-                      child: const Icon(
-                        Icons.location_on,
-                        size: 55,
-                        color: Colors.red,
-                      ),
-                    ),
-
-                    Positioned(
-                      bottom: 15,
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 4,
-                            ),
-                          ],
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: _puntoSeleccionado,
+                          width: 48,
+                          height: 48,
+                          child: const Icon(
+                            Icons.location_pin,
+                            color: Colors.red,
+                            size: 46,
+                          ),
                         ),
-                        child: const Text(
-                          'Mapa referencial',
-                          style: TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            const Text(
-              'Selecciona una ubicación:',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF123D69),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Lista de ubicaciones
-            DropdownButtonFormField<String>(
-              initialValue: _ubicacion,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.location_on, color: Color(0xFF123D69)),
-                filled: true,
-                fillColor: Colors.white,
-              ),
-              items: _ubicaciones.map((lugar) {
-                return DropdownMenuItem<String>(
-                  value: lugar,
-                  child: Text(lugar),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _ubicacion = value;
-                  });
-                }
-              },
-            ),
-
-            const SizedBox(height: 18),
-
-            // Confirmar ubicación
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.pop(context, _ubicacion);
-                },
-                icon: const Icon(Icons.check),
-                label: const Text(
-                  'Confirmar ubicación',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF123D69),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                Positioned(
+                  right: 14,
+                  bottom: 14,
+                  child: Column(
+                    children: [
+                      FloatingActionButton.small(
+                        heroTag: 'zoom_in',
+                        backgroundColor: Colors.white,
+                        foregroundColor: _azul,
+                        onPressed: () {
+                          _mapController.move(
+                            _mapController.camera.center,
+                            _mapController.camera.zoom + 1,
+                          );
+                        },
+                        child: const Icon(Icons.add),
+                      ),
+                      const SizedBox(height: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'zoom_out',
+                        backgroundColor: Colors.white,
+                        foregroundColor: _azul,
+                        onPressed: () {
+                          _mapController.move(
+                            _mapController.camera.center,
+                            _mapController.camera.zoom - 1,
+                          );
+                        },
+                        child: const Icon(Icons.remove),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
-
-            const SizedBox(height: 8),
-
-            const Center(
-              child: Text(
-                'Mapa referencial, no utiliza GPS.',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 12,
+          ),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 6,
+                  offset: Offset(0, -2),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _referenciaController,
+                  decoration: const InputDecoration(
+                    labelText: 'Dirección o referencia del lugar',
+                    prefixIcon: Icon(Icons.place_outlined),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _confirmarUbicacion,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text(
+                      'CONFIRMAR UBICACIÓN',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _azul,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 's4_mapa.dart'; // Asegúrate de que apunte a tu pantalla de mapa correcta
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 's4_mapa.dart';
 import 's5_lista_reclamos.dart';
 import 's6_filtros.dart';
 import 's7_detalles.dart';
@@ -18,9 +20,13 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
   final _formKey = GlobalKey<FormState>();
   final _tituloController = TextEditingController();
   final _descripcionController = TextEditingController();
+  final SupabaseClient _supabase = Supabase.instance.client;
 
   String? _categoria;
   String _ubicacion = 'No seleccionada';
+  double? _latitud;
+  double? _longitud;
+  bool _guardando = false;
 
   @override
   void dispose() {
@@ -63,36 +69,30 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
     );
   }
 
-  // Abrir la ventana de selección de ubicación
   Future<void> _seleccionarUbicacion() async {
-    final resultado = await Navigator.push<String>(
+    final resultado = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => const MapaScreen(),
       ),
     );
 
-    if (!mounted) return;
+    if (!mounted || resultado == null) return;
 
-    if (resultado != null) {
-      setState(() {
-        _ubicacion = resultado;
-      });
-    }
+    setState(() {
+      _ubicacion = resultado['direccion']?.toString() ?? 'Ubicación marcada';
+      _latitud = resultado['latitud'] as double?;
+      _longitud = resultado['longitud'] as double?;
+    });
   }
 
-  // Validar y mostrar resumen del reclamo
   Future<void> _registrarReclamo() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     if (_ubicacion == 'No seleccionada') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Debes seleccionar la ubicación del reclamo',
-          ),
+          content: Text('Debes seleccionar la ubicación en el mapa'),
         ),
       );
       return;
@@ -109,47 +109,27 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Revisa los datos antes de confirmar:',
+                  'Revisa los datos antes de enviar:',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Título:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(_tituloController.text.trim()),
-                const SizedBox(height: 10),
-                const Text(
-                  'Categoría:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(_categoria ?? ''),
-                const SizedBox(height: 10),
-                const Text(
-                  'Descripción:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(_descripcionController.text.trim()),
-                const SizedBox(height: 10),
-                const Text(
-                  'Ubicación:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(_ubicacion),
+                const SizedBox(height: 12),
+                Text('Título: ${_tituloController.text.trim()}'),
+                const SizedBox(height: 6),
+                Text('Categoría: ${_categoria ?? ''}'),
+                const SizedBox(height: 6),
+                Text('Descripción: ${_descripcionController.text.trim()}'),
+                const SizedBox(height: 6),
+                Text('Ubicación: $_ubicacion'),
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Editar'),
             ),
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('Confirmar'),
             ),
           ],
@@ -157,22 +137,59 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
       },
     );
 
-    if (!mounted || confirmar != true) {
-      return;
-    }
+    if (!mounted || confirmar != true) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Reclamo confirmado correctamente'),
-      ),
-    );
+    setState(() => _guardando = true);
+
+    try {
+      final codigo =
+          '#RM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+      await _supabase.from('reclamos').insert({
+        'codigo_reclamo': codigo,
+        'titulo': _tituloController.text.trim(),
+        'categoria': _categoria,
+        'descripcion': _descripcionController.text.trim(),
+        'direccion': _ubicacion,
+        'latitud': _latitud,
+        'longitud': _longitud,
+        'estado': 'Registrado',
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _tituloController.clear();
+        _descripcionController.clear();
+        _categoria = null;
+        _ubicacion = 'No seleccionada';
+        _latitud = null;
+        _longitud = null;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Reclamo $codigo registrado y enviado a notificaciones'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _guardando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error al guardar en Supabase: $e')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF0F8FA),
       appBar: AppBar(
-        title: const Text('Nuevo Reclamo', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Nuevo Reclamo',
+          style: TextStyle(color: Colors.white),
+        ),
         backgroundColor: const Color(0xFF123D69),
         foregroundColor: Colors.white,
         leading: IconButton(
@@ -212,7 +229,10 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text('Título del reclamo', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Título del reclamo',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               TextFormField(
                 controller: _tituloController,
@@ -220,16 +240,18 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
                   hintText: 'Ej. Alumbrado público dañado',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.edit),
+                  filled: true,
+                  fillColor: Colors.white,
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Ingresa el título';
-                  }
-                  return null;
-                },
+                validator: (value) => (value == null || value.trim().isEmpty)
+                    ? 'Ingresa el título'
+                    : null,
               ),
               const SizedBox(height: 18),
-              const Text('Categoría', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Categoría',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _categoria,
@@ -237,8 +259,10 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
                   border: OutlineInputBorder(),
                   hintText: 'Selecciona una categoría',
                   prefixIcon: Icon(Icons.category),
+                  filled: true,
+                  fillColor: Colors.white,
                 ),
-                items: [
+                items: const [
                   'Alumbrado público',
                   'Limpieza pública',
                   'Pistas y veredas',
@@ -251,20 +275,15 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
                     child: Text(item),
                   );
                 }).toList(),
-                onChanged: (value) {
-                  setState(() {
-                    _categoria = value;
-                  });
-                },
-                validator: (value) {
-                  if (value == null) {
-                    return 'Selecciona una categoría';
-                  }
-                  return null;
-                },
+                onChanged: (value) => setState(() => _categoria = value),
+                validator: (value) =>
+                    value == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 18),
-              const Text('Descripción', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Descripción',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               TextFormField(
                 controller: _descripcionController,
@@ -273,42 +292,101 @@ class _NuevoReclamoScreenState extends State<NuevoReclamoScreen> {
                   hintText: 'Describe el problema...',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.description),
+                  filled: true,
+                  fillColor: Colors.white,
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Ingresa una descripción';
-                  }
-                  return null;
-                },
+                validator: (value) => (value == null || value.trim().isEmpty)
+                    ? 'Ingresa una descripción'
+                    : null,
               ),
               const SizedBox(height: 18),
-              const Text('Ubicación del reclamo', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _seleccionarUbicacion,
-                icon: const Icon(Icons.location_on),
-                label: const Text(
-                  'Seleccionar ubicación en el mapa',
-                ),
+              const Text(
+                'Ubicación del reclamo',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
-              Text(
-                'Ubicación: $_ubicacion',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _seleccionarUbicacion,
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Abrir mapa y marcar ubicación'),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _ubicacion == 'No seleccionada'
+                        ? Colors.grey.shade300
+                        : Colors.teal,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.location_on,
+                      color: _ubicacion == 'No seleccionada'
+                          ? Colors.grey
+                          : Colors.red,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _ubicacion,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (_latitud != null && _longitud != null)
+                            Text(
+                              'Lat: ${_latitud!.toStringAsFixed(5)} · Lng: ${_longitud!.toStringAsFixed(5)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.black54,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 28),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _registrarReclamo,
+                  onPressed: _guardando ? null : _registrarReclamo,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF123D69),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.all(16),
                   ),
-                  child: const Text('Registrar reclamo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: _guardando
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Registrar reclamo',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
             ],
